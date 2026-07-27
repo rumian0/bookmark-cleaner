@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>一键整理收藏夹 · Bookmark Cleaner</title>
+<meta name="description" content="免费在线收藏夹整理工具：上传浏览器导出的书签文件，一键解析、检测死链、去重，导出为书签/Markdown/CSV/JSON。支持 Chrome、Edge、Firefox、Safari 等所有浏览器，纯本地处理，数据不上传。">
+<style>
+:root{
+  --bg:#0b0f17;--bg2:#111827;--card:#151d2c;--card2:#1b2436;
+  --border:#263048;--text:#e5eaf3;--muted:#8b96ab;
+  --accent:#4f8cff;--accent2:#7c5cff;--green:#2fd672;--red:#ff5c6c;--yellow:#ffb84f;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;min-height:100vh}
+a{color:var(--accent);text-decoration:none}
+.container{max-width:1180px;margin:0 auto;padding:0 20px}
+header{padding:34px 0 10px;text-align:center}
+.logo{font-size:30px;font-weight:800;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);margin-top:8px;font-size:14px;line-height:1.8}
+.badges{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+.badge{font-size:12px;padding:4px 10px;border:1px solid var(--border);border-radius:20px;color:var(--muted)}
+/* 上传区 */
+#dropzone{margin:26px auto;border:2px dashed var(--border);border-radius:16px;background:var(--card);padding:46px 20px;text-align:center;cursor:pointer;transition:.2s}
+#dropzone:hover,#dropzone.drag{border-color:var(--accent);background:var(--card2)}
+#dropzone .icon{font-size:42px}
+#dropzone p{margin-top:10px;color:var(--muted);font-size:14px}
+#dropzone .main{color:var(--text);font-size:17px;font-weight:600}
+.howto{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px 22px;margin-bottom:30px;font-size:13.5px;color:var(--muted);line-height:2}
+.howto b{color:var(--text)}
+.howto code{background:var(--bg2);padding:2px 7px;border-radius:6px;color:var(--accent);font-size:12.5px}
+/* 工具栏 */
+#workspace{display:none}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:20px 0}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 18px}
+.stat .num{font-size:24px;font-weight:800}
+.stat .lbl{font-size:12px;color:var(--muted);margin-top:2px}
+.n-total .num{color:var(--accent)} .n-ok .num{color:var(--green)}
+.n-dead .num{color:var(--red)} .n-unknown .num{color:var(--yellow)} .n-dup .num{color:var(--accent2)} .n-local .num{color:#7fd1ff}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0;position:sticky;top:0;background:var(--bg);padding:12px 0;z-index:10}
+.btn{border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:9px;padding:9px 16px;font-size:13.5px;cursor:pointer;transition:.15s;white-space:nowrap}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:linear-gradient(90deg,var(--accent),var(--accent2));border:none;color:#fff;font-weight:600}
+.btn.primary:hover{opacity:.88;color:#fff}
+.btn.danger{color:var(--red);border-color:#5b2a33}
+.btn.danger:hover{background:#2a1218;border-color:var(--red)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+#search{flex:1;min-width:180px;background:var(--card);border:1px solid var(--border);border-radius:9px;padding:9px 14px;color:var(--text);font-size:13.5px;outline:none}
+#search:focus{border-color:var(--accent)}
+select.btn{appearance:none}
+/* 进度 */
+#progressWrap{display:none;margin:8px 0 14px}
+.pbar{height:8px;background:var(--card);border-radius:6px;overflow:hidden;border:1px solid var(--border)}
+.pbar>div{height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .3s}
+#progressText{font-size:12.5px;color:var(--muted);margin-top:6px}
+/* 表格 */
+.tablewrap{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:auto;max-height:64vh}
+table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:860px}
+thead th{position:sticky;top:0;background:var(--card2);text-align:left;padding:11px 12px;font-size:12.5px;color:var(--muted);border-bottom:1px solid var(--border);z-index:5}
+tbody td{padding:10px 12px;border-bottom:1px solid #1c2536;vertical-align:top}
+tbody tr:hover{background:#182238}
+tbody tr.dead{background:rgba(255,92,108,.06)}
+td.name{max-width:260px;font-weight:600}
+td.url a{color:var(--muted);word-break:break-all;font-size:12.5px}
+td.url a:hover{color:var(--accent)}
+td.desc{max-width:300px;color:var(--muted);font-size:12.5px;line-height:1.6}
+.tag{display:inline-block;font-size:11px;padding:2px 9px;border-radius:12px;font-weight:600}
+.tag.ok{background:rgba(47,214,114,.12);color:var(--green)}
+.tag.dead{background:rgba(255,92,108,.14);color:var(--red)}
+.tag.unknown{background:rgba(255,184,79,.13);color:var(--yellow)}
+.tag.local{background:rgba(127,209,255,.15);color:#7fd1ff}
+.tag.pending{background:rgba(139,150,171,.12);color:var(--muted)}
+.tag.dup{background:rgba(124,92,255,.14);color:var(--accent2);margin-left:4px}
+.folder{font-size:11px;color:var(--muted);margin-top:3px}
+td .editable{cursor:text;border-bottom:1px dashed transparent}
+td .editable:hover{border-color:var(--muted)}
+input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;cursor:pointer}
+footer{text-align:center;color:var(--muted);font-size:12.5px;padding:34px 0 26px;line-height:2}
+.hint{font-size:12px;color:var(--muted);margin:10px 2px}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:14px;padding:26px;max-width:520px;width:92%}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h3{margin-bottom:14px}
+dialog .exports{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+dialog .exports .btn{text-align:left;padding:13px 16px}
+dialog .exports .btn small{display:block;color:var(--muted);font-weight:400;margin-top:3px;font-size:11.5px}
+.close-x{float:right;cursor:pointer;color:var(--muted);font-size:18px}
+@media (max-width:700px){ .stats{grid-template-columns:repeat(2,1fr)} }
+</style>
+</head>
+<body>
+<header class="container">
+  <div class="logo">🧹 一键整理收藏夹</div>
+  <div class="sub">上传浏览器导出的书签文件 → 自动解析 → 检测失效链接 → 去重 → 一键导出<br>纯浏览器本地处理，<b style="color:var(--green)">数据不会上传到任何服务器</b></div>
+  <div class="badges">
+    <span class="badge">✅ Chrome / Edge</span><span class="badge">✅ Firefox</span>
+    <span class="badge">✅ Safari</span><span class="badge">✅ 360 / QQ / 搜狗等国产浏览器</span>
+    <span class="badge">🔒 100% 本地运行</span>
+  </div>
+</header>
+
+<main class="container">
+  <div id="dropzone">
+    <div class="icon">📂</div>
+    <p class="main">点击选择 或 拖拽书签文件到这里</p>
+    <p>支持所有浏览器导出的书签 HTML 文件（Netscape 格式）</p>
+    <input type="file" id="fileInput" accept=".html,.htm" hidden>
+  </div>
+
+  <div class="howto" id="howto">
+    <b>📖 如何导出浏览器书签？</b><br>
+    · <b>Chrome / Edge</b>：书签管理器（<code>Ctrl+Shift+O</code>）→ 右上角 ⋮ → 导出书签<br>
+    · <b>Firefox</b>：<code>Ctrl+Shift+O</code> 打开书签库 → 导入和备份 → 导出书签到 HTML<br>
+    · <b>Safari</b>：文件 → 导出 → 书签<br>
+    · 整理完成后，导出"书签 HTML"文件可重新导入浏览器，实现<b>一键替换旧收藏夹</b>。
+  </div>
+
+  <div id="workspace">
+    <div class="stats">
+      <div class="stat n-total"><div class="num" id="stTotal">0</div><div class="lbl">书签总数</div></div>
+      <div class="stat n-ok"><div class="num" id="stOk">0</div><div class="lbl">可访问</div></div>
+      <div class="stat n-dead"><div class="num" id="stDead">0</div><div class="lbl">疑似失效</div></div>
+      <div class="stat n-unknown"><div class="num" id="stUnknown">0</div><div class="lbl">无法连接 / 待确认</div></div>
+      <div class="stat n-local"><div class="num" id="stLocal">0</div><div class="lbl">局域网 / 本地</div></div>
+      <div class="stat n-dup"><div class="num" id="stDup">0</div><div class="lbl">重复书签</div></div>
+    </div>
+
+    <div class="toolbar">
+      <button class="btn primary" id="btnCheck">🔍 一键检测死链</button>
+      <button class="btn" id="btnStop" style="display:none">⏹ 停止检测</button>
+      <button class="btn danger" id="btnRemoveDead">🗑 剔除失效/无法连接</button>
+      <button class="btn danger" id="btnRemoveDup">♻️ 去除重复</button>
+      <button class="btn danger" id="btnRemoveChecked">✂️ 删除勾选项</button>
+      <select class="btn" id="filterSel">
+        <option value="all">全部显示</option>
+        <option value="ok">仅可访问</option>
+        <option value="dead">仅疑似失效</option>
+        <option value="unknown">仅无法连接/待确认</option>
+        <option value="local">仅局域网/本地</option>
+        <option value="dup">仅重复项</option>
+      </select>
+      <input id="search" placeholder="🔎 搜索名称 / 网址 / 描述…">
+      <button class="btn primary" id="btnExport">📤 导出结果</button>
+    </div>
+
+    <div id="progressWrap">
+      <div class="pbar"><div id="pfill"></div></div>
+      <div id="progressText"></div>
+    </div>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr>
+          <th style="width:34px"><input type="checkbox" id="checkAll"></th>
+          <th style="width:44px">#</th>
+          <th>名称</th>
+          <th>网址</th>
+          <th>描述（可点击编辑）</th>
+          <th style="width:96px">状态</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <p class="hint">⚠️ 死链检测说明：浏览器受跨域（CORS）限制读不到响应内容，这里只做网络层探测，结果分三类：<br>· <b style="color:var(--green)">可访问</b>＝网络层连通；<b style="color:var(--red)">确定失效</b>＝域名无法解析或明确 404/410，可安全剔除；<b style="color:var(--yellow)">无法连接／待确认</b>＝可能是临时故障，也可能是<b>地域限制</b>（有的站国内能开、有的只在国外能开，结论取决于你当前的网络位置），删除前请人工确认。<br>· 🏠 <b>局域网／本地地址</b>（192.168.x / 10.x / .local 等，如 NAS、内网服务）已自动跳过检测并保留，不会被判死。描述列默认取书签所在文件夹路径，可直接点击编辑。</p>
+  </div>
+</main>
+
+<dialog id="exportDlg">
+  <span class="close-x" onclick="exportDlg.close()">✕</span>
+  <h3>📤 选择导出格式</h3>
+  <div class="exports">
+    <button class="btn" data-fmt="html">📑 书签 HTML<small>可直接重新导入任意浏览器</small></button>
+    <button class="btn" data-fmt="md">📝 Markdown 表格<small>名称 | 网址 | 描述</small></button>
+    <button class="btn" data-fmt="csv">📊 CSV 表格<small>Excel / WPS 可直接打开</small></button>
+    <button class="btn" data-fmt="json">🧩 JSON 数据<small>供程序二次处理</small></button>
+    <button class="btn" data-fmt="page" style="grid-column:1/-1">🌐 独立展示网页<small>生成一个漂亮的"我的收藏夹"单页，可直接分享或部署</small></button>
+  </div>
+  <p class="hint" style="margin-top:14px">导出内容 = 当前列表中未被删除的全部书签（不受筛选/搜索影响）。</p>
+</dialog>
+
+<footer>
+  一键整理收藏夹 · 开源静态工具 · 可自由部署到 Vercel / GitHub Pages / EdgeOne Pages<br>
+  所有解析与检测均在你的浏览器本地完成，不收集任何数据
+</footer>
+
+<script>
+'use strict';
+/* ========== 状态 ========== */
+let bookmarks = [];      // {id,name,url,folder,desc,status:'pending|ok|dead|unknown',dup:false,checked:false}
+let stopFlag = false;
+let checking = false;
+
+const $ = s => document.querySelector(s);
+const tbody = $('#tbody'), dz = $('#dropzone'), fi = $('#fileInput');
+
+/* ========== 文件载入 ========== */
+dz.addEventListener('click', () => fi.click());
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.classList.remove('drag');
+  const f = e.dataTransfer.files[0];
+  if (f) loadFile(f);
+});
+fi.addEventListener('change', () => fi.files[0] && loadFile(fi.files[0]));
+
+function loadFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => { parseBookmarks(reader.result); };
+  reader.readAsText(file, 'utf-8');
+}
+
+/* ========== 解析（Netscape 书签格式，兼容所有浏览器导出） ========== */
+function parseBookmarks(htmlText) {
+  const doc = new DOMParser().parseFromString(htmlText, 'text/html');
+  const anchors = doc.querySelectorAll('a[href]');
+  const list = [];
+  anchors.forEach((a, i) => {
+    const url = a.getAttribute('href') || '';
+    if (!/^https?:\/\//i.test(url)) return;
+    // 向上回溯 DL 结构获取文件夹路径
+    const folders = [];
+    let node = a.parentElement;
+    while (node && node.tagName !== 'BODY') {
+      if (node.tagName === 'DL') {
+        let prev = node.previousElementSibling;
+        // 兼容 <DT><H3>xx</H3><DL> 与 <DT><H3>xx</H3></DT><DL> 两种嵌套
+        if (prev && prev.tagName === 'DT') prev = prev.querySelector(':scope > h3');
+        if (!prev || prev.tagName !== 'H3') {
+          const p = node.parentElement;
+          if (p && p.tagName === 'DT') prev = p.querySelector(':scope > h3');
+        }
+        if (prev && prev.tagName === 'H3') folders.unshift(prev.textContent.trim());
+      }
+      node = node.parentElement;
+    }
+    list.push({
+      id: i,
+      name: (a.textContent || '').trim() || url,
+      url,
+      folder: folders.join(' / '),
+      desc: folders.join(' / '),
+      status: 'pending',
+      dup: false,
+      checked: false,
+      _del: false
+    });
+  });
+  if (!list.length) { alert('未能解析到任何书签链接，请确认上传的是浏览器导出的书签 HTML 文件'); return; }
+  bookmarks = list;
+  markDuplicates();
+  $('#howto').style.display = 'none';
+  dz.style.display = 'none';
+  $('#workspace').style.display = 'block';
+  render();
+}
+
+function normUrl(u) {
+  try {
+    const x = new URL(u);
+    return (x.origin + x.pathname).replace(/\/+$/, '').toLowerCase() + x.search;
+  } catch { return u; }
+}
+function markDuplicates() {
+  const seen = new Map();
+  bookmarks.forEach(b => {
+    if (b._del) return;
+    const k = normUrl(b.url);
+    if (seen.has(k)) b.dup = true; else { b.dup = false; seen.set(k, b.id); }
+  });
+}
+
+/* ========== 渲染 ========== */
+function alive() { return bookmarks.filter(b => !b._del); }
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function render() {
+  const filter = $('#filterSel').value;
+  const kw = $('#search').value.trim().toLowerCase();
+  const rows = [];
+  let shown = 0;
+  alive().forEach((b, idx) => {
+    if (filter === 'ok' && b.status !== 'ok') return;
+    if (filter === 'dead' && b.status !== 'dead') return;
+    if (filter === 'unknown' && !(b.status === 'unknown' || b.status === 'pending')) return;
+    if (filter === 'local' && b.status !== 'local') return;
+    if (filter === 'dup' && !b.dup) return;
+    if (kw && !(b.name.toLowerCase().includes(kw) || b.url.toLowerCase().includes(kw) || b.desc.toLowerCase().includes(kw))) return;
+    shown++;
+    const tagMap = { ok:['ok','✔ 可访问'], dead:['dead','✖ 确定失效'], unknown:['unknown','? 无法连接/待确认'], local:['local','🏠 局域网'], pending:['pending','待检测'] };
+    const [cls, txt] = tagMap[b.status] || tagMap.pending;
+    rows.push(`<tr class="${b.status==='dead'?'dead':''}" data-id="${b.id}">
+      <td><input type="checkbox" class="rowchk" ${b.checked?'checked':''}></td>
+      <td style="color:var(--muted)">${idx+1}</td>
+      <td class="name">${esc(b.name)}${b.folder?`<div class="folder">📁 ${esc(b.folder)}</div>`:''}</td>
+      <td class="url"><a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">${esc(b.url.length>70?b.url.slice(0,70)+'…':b.url)}</a></td>
+      <td class="desc"><span class="editable" contenteditable="true" spellcheck="false">${esc(b.desc)}</span></td>
+      <td><span class="tag ${cls}">${txt}</span>${b.dup?'<span class="tag dup">重复</span>':''}</td>
+    </tr>`);
+  });
+  tbody.innerHTML = rows.join('') || `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:30px">没有符合条件的书签</td></tr>`;
+  updateStats(shown);
+}
+
+function updateStats() {
+  const a = alive();
+  $('#stTotal').textContent = a.length;
+  $('#stOk').textContent = a.filter(b=>b.status==='ok').length;
+  $('#stDead').textContent = a.filter(b=>b.status==='dead').length;
+  $('#stUnknown').textContent = a.filter(b=>b.status==='unknown'||b.status==='pending').length;
+  $('#stLocal').textContent = a.filter(b=>b.status==='local').length;
+  $('#stDup').textContent = a.filter(b=>b.dup).length;
+}
+
+/* 表格事件：勾选、编辑描述 */
+tbody.addEventListener('change', e => {
+  if (e.target.classList.contains('rowchk')) {
+    const id = +e.target.closest('tr').dataset.id;
+    const b = bookmarks.find(x=>x.id===id);
+    if (b) b.checked = e.target.checked;
+  }
+});
+tbody.addEventListener('blur', e => {
+  if (e.target.classList.contains('editable')) {
+    const id = +e.target.closest('tr').dataset.id;
+    const b = bookmarks.find(x=>x.id===id);
+    if (b) b.desc = e.target.textContent.trim();
+  }
+}, true);
+$('#checkAll').addEventListener('change', e => {
+  document.querySelectorAll('.rowchk').forEach(c => {
+    c.checked = e.target.checked;
+    const id = +c.closest('tr').dataset.id;
+    const b = bookmarks.find(x=>x.id===id);
+    if (b) b.checked = e.target.checked;
+  });
+});
+$('#filterSel').addEventListener('change', render);
+$('#search').addEventListener('input', render);
+
+/* ========== 死链检测（浏览器端，CORS 受限 → 网络层探测） ========== */
+// 局域网 / 本地地址：刻意添加的 NAS、内网服务，不应判死，直接标记本地
+function isLocal(url) {
+  try {
+    const h = new URL(url).hostname;
+    if (h === 'localhost' || h === '127.0.0.1' || h === '::1' ||
+        h.endsWith('.local') || h.endsWith('.lan') || h.endsWith('.internal') ||
+        h.endsWith('.home') || h.endsWith('.localdomain')) return true;
+    const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (m) {
+      const a = +m[1], b = +m[2];
+      if (a === 10) return true;                       // 10.0.0.0/8
+      if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
+      if (a === 192 && b === 168) return true;          // 192.168.0.0/16
+      if (a === 127) return true;                       // 回环
+      if (a === 169 && b === 254) return true;          // 链路本地
+    }
+    return false;
+  } catch { return false; }
+}
+
+async function probe(url, timeout = 8000) {
+  if (isLocal(url)) return 'local';   // 局域网/本地地址：跳过检测，保留
+  // 策略1：no-cors fetch —— 能收到 opaque 响应说明服务器活着
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout);
+  try {
+    await fetch(url, { mode: 'no-cors', signal: ctrl.signal, cache: 'no-store', credentials: 'omit', redirect: 'follow' });
+    clearTimeout(timer);
+    return 'ok';           // 网络层连通（无论 HTTP 状态码）
+  } catch (e) {
+    clearTimeout(timer);
+    // http 页面在 https 站点上会被 mixed-content 拦截 → 无法确定
+    if (location.protocol === 'https:' && url.startsWith('http://')) return 'unknown';
+    // 策略2：favicon/图片探测兜底（避开部分 fetch 拦截）
+    const imgResult = await new Promise(res => {
+      const img = new Image();
+      const t = setTimeout(() => { img.src=''; res('unknown'); }, timeout);
+      img.onload = () => { clearTimeout(t); res('ok'); };
+      img.onerror = () => { clearTimeout(t); res('imgerr'); };
+      try {
+        const o = new URL(url);
+        img.src = o.origin + '/favicon.ico?_t=' + Date.now();
+      } catch { clearTimeout(t); res('unknown'); }
+    });
+    if (imgResult === 'ok') return 'ok';
+    // 浏览器端读不到响应内容，无法区分"彻底挂了"还是"被地域/网络限制"
+    // 一律标记为 unknown（需人工确认），避免误删国内/国外才能打开的站点
+    return imgResult === 'imgerr' ? 'unknown' : 'unknown';
+  }
+}
+
+$('#btnCheck').addEventListener('click', async () => {
+  if (checking) return;
+  checking = true; stopFlag = false;
+  $('#btnCheck').disabled = true;
+  $('#btnStop').style.display = '';
+  $('#progressWrap').style.display = 'block';
+  const targets = alive().filter(b => b.status === 'pending' || b.status === 'unknown' || b.status === 'dead');
+  let done = 0;
+  const CONCURRENCY = 12;
+  const queue = [...targets];
+  async function worker() {
+    while (queue.length && !stopFlag) {
+      const b = queue.shift();
+      b.status = await probe(b.url);
+      done++;
+      if (done % 5 === 0 || queue.length === 0) {
+        $('#pfill').style.width = (done / targets.length * 100).toFixed(1) + '%';
+        $('#progressText').textContent = `检测中… ${done} / ${targets.length}`;
+        updateStats();
+      }
+    }
+  }
+  await Promise.all(Array.from({length: CONCURRENCY}, worker));
+  $('#progressText').textContent = stopFlag ? `已停止（完成 ${done}/${targets.length}）` : `✅ 检测完成，共 ${targets.length} 条`;
+  $('#pfill').style.width = '100%';
+  checking = false;
+  $('#btnCheck').disabled = false;
+  $('#btnStop').style.display = 'none';
+  render();
+});
+$('#btnStop').addEventListener('click', () => { stopFlag = true; });
+
+/* ========== 删除操作 ========== */
+function removeWhere(fn, label) {
+  const targets = alive().filter(fn);
+  if (!targets.length) { alert('没有符合条件的书签'); return; }
+  if (!confirm(`确定删除 ${targets.length} 条${label}吗？（仅从列表移除，不影响你浏览器里的收藏夹）`)) return;
+  targets.forEach(b => b._del = true);
+  markDuplicates();
+  render();
+}
+$('#btnRemoveDead').addEventListener('click', () => {
+  const targets = alive().filter(b => b.status === 'dead' || b.status === 'unknown');
+  if (!targets.length) { alert('没有失效或无法连接的链接'); return; }
+  if (!confirm(`将移除 ${targets.length} 条链接（含"确定失效"与"无法连接／待确认"）。\n\n⚠️ "无法连接"的链接可能只是地域限制（国内/国外才能打开），确认全部删除？\n建议先取消，在列表里取消勾选要保留的网址。`)) return;
+  targets.forEach(b => b._del = true);
+  markDuplicates();
+  render();
+});
+$('#btnRemoveDup').addEventListener('click', () => removeWhere(b => b.dup, '重复书签'));
+$('#btnRemoveChecked').addEventListener('click', () => removeWhere(b => b.checked, '勾选的书签'));
+
+/* ========== 导出 ========== */
+const exportDlg = $('#exportDlg');
+$('#btnExport').addEventListener('click', () => exportDlg.showModal());
+exportDlg.addEventListener('click', e => {
+  const fmt = e.target.closest('[data-fmt]')?.dataset.fmt;
+  if (!fmt) return;
+  exportDlg.close();
+  const data = alive();
+  const stamp = new Date().toISOString().slice(0,10);
+  if (fmt === 'md') {
+    let md = `# 我的收藏夹（${data.length} 条）\n\n| 名称 | 网址 | 描述 |\n| --- | --- | --- |\n`;
+    md += data.map(b => `| ${mdEsc(b.name)} | ${b.url} | ${mdEsc(b.desc)} |`).join('\n');
+    download(`bookmarks_${stamp}.md`, md, 'text/markdown');
+  } else if (fmt === 'csv') {
+    const q = s => `"${String(s).replace(/"/g,'""')}"`;
+    const csv = '\ufeff名称,网址,描述,文件夹,状态\n' + data.map(b => [q(b.name),q(b.url),q(b.desc),q(b.folder),q(b.status)].join(',')).join('\n');
+    download(`bookmarks_${stamp}.csv`, csv, 'text/csv');
+  } else if (fmt === 'json') {
+    download(`bookmarks_${stamp}.json`, JSON.stringify(data.map(({name,url,desc,folder,status})=>({name,url,desc,folder,status})), null, 2), 'application/json');
+  } else if (fmt === 'html') {
+    download(`bookmarks_clean_${stamp}.html`, buildNetscape(data), 'text/html');
+  } else if (fmt === 'page') {
+    download(`my_bookmarks_${stamp}.html`, buildShowPage(data), 'text/html');
+  }
+});
+function mdEsc(s){ return String(s).replace(/\|/g,'\\|').replace(/\n/g,' '); }
+function download(name, content, mime) {
+  const blob = new Blob([content], { type: mime + ';charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+}
+
+/* 生成可重新导入浏览器的 Netscape 书签文件（按文件夹分组） */
+function buildNetscape(data) {
+  const root = {};
+  data.forEach(b => {
+    const path = b.folder ? b.folder.split(' / ') : [];
+    let node = root;
+    path.forEach(p => { node.children = node.children || {}; node.children[p] = node.children[p] || {}; node = node.children[p]; });
+    (node.items = node.items || []).push(b);
+  });
+  const escH = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  function walk(node, depth) {
+    const ind = '    '.repeat(depth);
+    let out = '';
+    (node.items || []).forEach(b => { out += `${ind}<DT><A HREF="${escH(b.url)}">${escH(b.name)}</A>\n`; });
+    Object.entries(node.children || {}).forEach(([name, child]) => {
+      out += `${ind}<DT><H3>${escH(name)}</H3>\n${ind}<DL><p>\n${walk(child, depth+1)}${ind}</DL><p>\n`;
+    });
+    return out;
+  }
+  return `<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<!-- Generated by 一键整理收藏夹 -->\n<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n${walk(root,1)}</DL><p>\n`;
+}
+
+/* 生成独立展示单页 */
+function buildShowPage(data) {
+  const escH = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const rows = data.map(b =>
+    `<tr><td class="n">${escH(b.name)}</td><td><a href="${escH(b.url)}" target="_blank" rel="noopener">${escH(b.url)}</a></td><td class="d">${escH(b.desc)}</td></tr>`
+  ).join('\n');
+  return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的收藏夹</title><style>
+body{font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:#0b0f17;color:#e5eaf3;margin:0;padding:30px 16px}
+h1{text-align:center;background:linear-gradient(90deg,#4f8cff,#7c5cff);-webkit-background-clip:text;background-clip:text;color:transparent}
+p.sub{text-align:center;color:#8b96ab;font-size:13px}
+input{display:block;margin:18px auto;width:min(480px,90%);padding:10px 16px;border-radius:10px;border:1px solid #263048;background:#151d2c;color:#e5eaf3;outline:none}
+table{width:100%;max-width:1100px;margin:0 auto;border-collapse:collapse;font-size:13.5px;background:#151d2c;border-radius:12px;overflow:hidden}
+th{background:#1b2436;color:#8b96ab;text-align:left;padding:11px 14px;font-size:12.5px}
+td{padding:10px 14px;border-top:1px solid #1c2536;vertical-align:top;word-break:break-all}
+td.n{font-weight:600;min-width:140px}td.d{color:#8b96ab;font-size:12.5px}
+a{color:#4f8cff;text-decoration:none}a:hover{text-decoration:underline}
+tr:hover{background:#182238}
+</style></head><body>
+<h1>🔖 我的收藏夹</h1><p class="sub">共 ${data.length} 条 · 由「一键整理收藏夹」生成 · ${new Date().toLocaleDateString('zh-CN')}</p>
+<input id="q" placeholder="🔎 搜索…" oninput="f(this.value)">
+<table><thead><tr><th>名称</th><th>网址</th><th>描述</th></tr></thead><tbody id="tb">
+${rows}
+</tbody></table>
+<script>function f(k){k=k.toLowerCase();document.querySelectorAll('#tb tr').forEach(function(t){t.style.display=t.textContent.toLowerCase().indexOf(k)>-1?'':'none'})}<\/script>
+</body></html>`;
+}
+</script>
+</body>
+</html>
